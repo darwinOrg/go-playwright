@@ -3,9 +3,9 @@ package extpw_test
 import (
 	"os"
 	"testing"
-	"time"
 
 	dgctx "github.com/darwinOrg/go-common/context"
+	dgsys "github.com/darwinOrg/go-common/sys"
 	extpw "github.com/darwinOrg/go-playwright"
 )
 
@@ -16,7 +16,7 @@ func TestNewPage(t *testing.T) {
 		_ = extPage.CloseAll(ctx)
 	}()
 
-	time.Sleep(time.Minute)
+	dgsys.HangupApplication()
 }
 
 func newPage(ctx *dgctx.DgContext) *extpw.ExtPage {

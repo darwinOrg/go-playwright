@@ -371,7 +371,3 @@ func (p *ExtPage) CheckSuspend(ctx *dgctx.DgContext) {
 		p.RandomWaitMiddle(ctx)
 	}
 }
-
-func (p *ExtPage) SetDefaultDesktopViewport() error {
-	return p.SetViewportSize(1920, 1080)
-}
