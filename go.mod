@@ -1,6 +1,6 @@
 module github.com/darwinOrg/go-playwright
 
-go 1.25.0
+go 1.26.0
 
 require (
 	github.com/darwinOrg/go-common v0.2.41
@@ -11,10 +11,11 @@ require (
 )
 
 require (
-	github.com/deckarep/golang-set/v2 v2.8.0 // indirect
+	github.com/deckarep/golang-set/v2 v2.9.0 // indirect
 	github.com/go-stack/stack v1.8.1 // indirect
 	github.com/natefinch/lumberjack v2.0.0+incompatible // indirect
+	go.mongodb.org/mongo-driver v1.17.10 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	go.uber.org/zap v1.28.0 // indirect
-	golang.org/x/sys v0.47.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 )
