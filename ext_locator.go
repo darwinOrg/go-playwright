@@ -170,15 +170,23 @@ func (l *ExtLocator) GetSelector() string {
 }
 
 func (l *ExtLocator) Suspend() {
-	l.extPage.suspended = true
+	l.extPage.suspended.Store(true)
 }
 
 func (l *ExtLocator) Continue() {
-	l.extPage.suspended = false
+	l.extPage.suspended.Store(false)
 }
 
 func (l *ExtLocator) CheckSuspend(ctx *dgctx.DgContext) {
-	for l.extPage.suspended {
+	for l.extPage.suspended.Load() {
+		// ctx 取消/超时时退出，避免永久阻塞泄漏 goroutine
+		if done := innerDone(ctx); done != nil {
+			select {
+			case <-done:
+				return
+			default:
+			}
+		}
 		l.extPage.RandomWaitMiddle(ctx)
 	}
 }

@@ -146,7 +146,8 @@ func getBrowserWebSocketURL(baseURL string) (string, error) {
 }
 
 func gracefulShutdown(cmd *exec.Cmd) {
-	if cmd.Process == nil {
+	// StartChrome 在端口已开时返回 cmd=nil，此处必须判 cmd 本身而非仅 cmd.Process。
+	if cmd == nil || cmd.Process == nil {
 		log.Println("Chrome 进程不存在")
 		return
 	}
@@ -236,7 +237,7 @@ func findChromeInRegistry() (string, error) {
 
 	// 校验路径有效性
 	if _, err := os.Stat(chromePath); err != nil {
-		return "", fmt.Errorf("chrome path from registry is invalid: %v", err)
+		return "", fmt.Errorf("chrome path from registry is invalid: %w", err)
 	}
 
 	// 返回完整路径

@@ -1,8 +1,10 @@
 package extpw
 
 import (
+	"fmt"
 	"math/rand"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	dgctx "github.com/darwinOrg/go-common/context"
@@ -20,7 +22,7 @@ type ExtPage struct {
 	playwright.Page
 	extBC     *ExtBrowserContext
 	locked    bool
-	suspended bool
+	suspended atomic.Bool // 跨 goroutine 读写，用原子类型避免 data race
 }
 
 func NewDebugExtPage(ctx *dgctx.DgContext, extPwOpt *ExtPlaywrightOption) (*ExtPage, error) {
@@ -117,10 +119,12 @@ func (p *ExtPage) ReNewPageByError(ctx *dgctx.DgContext, err error) {
 	}
 }
 
-func (p *ExtPage) NavigateWithLoadedState(ctx *dgctx.DgContext, url string) error {
+func (p *ExtPage) NavigateWithLoadedState(ctx *dgctx.DgContext, url string) (retErr error) {
 	defer func() {
-		if err := recover(); err != nil {
-			dglogger.Errorf(ctx, "Page.Goto url[%s] panic: %v", url, err)
+		if r := recover(); r != nil {
+			dglogger.Errorf(ctx, "Page.Goto url[%s] panic: %v", url, r)
+			// 命名返回：recover 后必须设置错误，否则调用方拿到 nil 误以为成功。
+			retErr = fmt.Errorf("panic recovered: %v", r)
 		}
 	}()
 
@@ -135,10 +139,12 @@ func (p *ExtPage) NavigateWithLoadedState(ctx *dgctx.DgContext, url string) erro
 	return nil
 }
 
-func (p *ExtPage) Navigate(ctx *dgctx.DgContext, url string, options ...playwright.PageGotoOptions) error {
+func (p *ExtPage) Navigate(ctx *dgctx.DgContext, url string, options ...playwright.PageGotoOptions) (retErr error) {
 	defer func() {
-		if err := recover(); err != nil {
-			dglogger.Errorf(ctx, "Page.Goto url[%s] panic: %v", url, err)
+		if r := recover(); r != nil {
+			dglogger.Errorf(ctx, "Page.Goto url[%s] panic: %v", url, r)
+			// 命名返回：recover 后必须设置错误，否则调用方拿到 nil 误以为成功。
+			retErr = fmt.Errorf("panic recovered: %v", r)
 		}
 	}()
 
@@ -152,10 +158,12 @@ func (p *ExtPage) Navigate(ctx *dgctx.DgContext, url string, options ...playwrig
 	return nil
 }
 
-func (p *ExtPage) ReloadWithLoadedState(ctx *dgctx.DgContext) error {
+func (p *ExtPage) ReloadWithLoadedState(ctx *dgctx.DgContext) (retErr error) {
 	defer func() {
-		if err := recover(); err != nil {
-			dglogger.Errorf(ctx, "Reload[%s] panic: %v", p.URL(), err)
+		if r := recover(); r != nil {
+			dglogger.Errorf(ctx, "Reload[%s] panic: %v", p.URL(), r)
+			// 命名返回：recover 后必须设置错误，否则调用方拿到 nil 误以为成功。
+			retErr = fmt.Errorf("panic recovered: %v", r)
 		}
 	}()
 
@@ -171,10 +179,12 @@ func (p *ExtPage) ReloadWithLoadedState(ctx *dgctx.DgContext) error {
 	return nil
 }
 
-func (p *ExtPage) WaitForLoadStateLoad(ctx *dgctx.DgContext) error {
+func (p *ExtPage) WaitForLoadStateLoad(ctx *dgctx.DgContext) (retErr error) {
 	defer func() {
-		if err := recover(); err != nil {
-			dglogger.Errorf(ctx, "WaitForLoadStateLoad[%s] panic: %v", p.URL(), err)
+		if r := recover(); r != nil {
+			dglogger.Errorf(ctx, "WaitForLoadStateLoad[%s] panic: %v", p.URL(), r)
+			// 命名返回：recover 后必须设置错误，否则调用方拿到 nil 误以为成功。
+			retErr = fmt.Errorf("panic recovered: %v", r)
 		}
 	}()
 
@@ -189,10 +199,12 @@ func (p *ExtPage) WaitForLoadStateLoad(ctx *dgctx.DgContext) error {
 	return nil
 }
 
-func (p *ExtPage) WaitForNetworkIdle(ctx *dgctx.DgContext) error {
+func (p *ExtPage) WaitForNetworkIdle(ctx *dgctx.DgContext) (retErr error) {
 	defer func() {
-		if err := recover(); err != nil {
-			dglogger.Errorf(ctx, "WaitForNetworkIdle[%s] panic: %v", p.URL(), err)
+		if r := recover(); r != nil {
+			dglogger.Errorf(ctx, "WaitForNetworkIdle[%s] panic: %v", p.URL(), r)
+			// 命名返回：recover 后必须设置错误，否则调用方拿到 nil 误以为成功。
+			retErr = fmt.Errorf("panic recovered: %v", r)
 		}
 	}()
 
@@ -207,10 +219,12 @@ func (p *ExtPage) WaitForNetworkIdle(ctx *dgctx.DgContext) error {
 	return nil
 }
 
-func (p *ExtPage) WaitForDomContentLoaded(ctx *dgctx.DgContext) error {
+func (p *ExtPage) WaitForDomContentLoaded(ctx *dgctx.DgContext) (retErr error) {
 	defer func() {
-		if err := recover(); err != nil {
-			dglogger.Errorf(ctx, "WaitForDomContentLoaded[%s] panic: %v", p.URL(), err)
+		if r := recover(); r != nil {
+			dglogger.Errorf(ctx, "WaitForDomContentLoaded[%s] panic: %v", p.URL(), r)
+			// 命名返回：recover 后必须设置错误，否则调用方拿到 nil 误以为成功。
+			retErr = fmt.Errorf("panic recovered: %v", r)
 		}
 	}()
 
@@ -225,10 +239,12 @@ func (p *ExtPage) WaitForDomContentLoaded(ctx *dgctx.DgContext) error {
 	return err
 }
 
-func (p *ExtPage) WaitForSelectorStateVisible(ctx *dgctx.DgContext, selector string) error {
+func (p *ExtPage) WaitForSelectorStateVisible(ctx *dgctx.DgContext, selector string) (retErr error) {
 	defer func() {
-		if err := recover(); err != nil {
-			dglogger.Errorf(ctx, "WaitForSelectorStateVisible[%s] panic: %v", selector, err)
+		if r := recover(); r != nil {
+			dglogger.Errorf(ctx, "WaitForSelectorStateVisible[%s] panic: %v", selector, r)
+			// 命名返回：recover 后必须设置错误，否则调用方拿到 nil 误以为成功。
+			retErr = fmt.Errorf("panic recovered: %v", r)
 		}
 	}()
 
@@ -262,10 +278,12 @@ func (p *ExtPage) RandomWaitRange(ctx *dgctx.DgContext, min, max int) {
 	time.Sleep(time.Millisecond * milli)
 }
 
-func (p *ExtPage) ExpectResponseText(ctx *dgctx.DgContext, urlOrPredicate string, cb func() error) (string, error) {
+func (p *ExtPage) ExpectResponseText(ctx *dgctx.DgContext, urlOrPredicate string, cb func() error) (_ string, retErr error) {
 	defer func() {
-		if err := recover(); err != nil {
-			dglogger.Errorf(ctx, "ExpectResponseText[%s] panic: %v", urlOrPredicate, err)
+		if r := recover(); r != nil {
+			dglogger.Errorf(ctx, "ExpectResponseText[%s] panic: %v", urlOrPredicate, r)
+			// 命名返回：recover 后必须设置错误，否则调用方拿到 nil 误以为成功。
+			retErr = fmt.Errorf("panic recovered: %v", r)
 		}
 	}()
 
@@ -327,10 +345,12 @@ func (p *ExtPage) Exists(ctx *dgctx.DgContext, selector string) bool {
 	return p.ExtLocator(selector).Exists(ctx)
 }
 
-func (p *ExtPage) Click(ctx *dgctx.DgContext, selector string) error {
+func (p *ExtPage) Click(ctx *dgctx.DgContext, selector string) (retErr error) {
 	defer func() {
-		if err := recover(); err != nil {
-			dglogger.Errorf(ctx, "Click[%s] panic: %v", selector, err)
+		if r := recover(); r != nil {
+			dglogger.Errorf(ctx, "Click[%s] panic: %v", selector, r)
+			// 命名返回：recover 后必须设置错误，否则调用方拿到 nil 误以为成功。
+			retErr = fmt.Errorf("panic recovered: %v", r)
 		}
 	}()
 
@@ -359,15 +379,35 @@ func (p *ExtPage) ExecuteScript(ctx *dgctx.DgContext, expression string, args ..
 }
 
 func (p *ExtPage) Suspend() {
-	p.suspended = true
+	p.suspended.Store(true)
 }
 
 func (p *ExtPage) Continue() {
-	p.suspended = false
+	p.suspended.Store(false)
 }
 
 func (p *ExtPage) CheckSuspend(ctx *dgctx.DgContext) {
-	for p.suspended {
+	for p.suspended.Load() {
+		// ctx 取消/超时时退出，避免永久阻塞泄漏 goroutine
+		if done := innerDone(ctx); done != nil {
+			select {
+			case <-done:
+				return
+			default:
+			}
+		}
 		p.RandomWaitMiddle(ctx)
 	}
+}
+
+// innerDone 返回 DgContext 内部 context 的 Done 通道；未设置内部 context 时返回 nil。
+func innerDone(ctx *dgctx.DgContext) <-chan struct{} {
+	if ctx == nil {
+		return nil
+	}
+	inner := ctx.GetInnerContext()
+	if inner == nil {
+		return nil
+	}
+	return inner.Done()
 }

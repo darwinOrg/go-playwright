@@ -1,7 +1,7 @@
 package extpw
 
 import (
-	"fmt"
+	"errors"
 	"os"
 	"strconv"
 
@@ -19,21 +19,27 @@ type ExtBrowserContext struct {
 	extPages    []*ExtPage
 }
 
-func NewDebugExtBrowserContext(ctx *dgctx.DgContext, extPwOpt *ExtPlaywrightOption) (*ExtBrowserContext, error) {
+func NewDebugExtBrowserContext(ctx *dgctx.DgContext, extPwOpt *ExtPlaywrightOption) (retBC *ExtBrowserContext, retErr error) {
 	extPwOpt.SkipInstallBrowsers = true
 	pw, err := newPlaywright(ctx, extPwOpt)
 	if err != nil {
 		return nil, err
 	}
+
+	var browserContext playwright.BrowserContext
+
+	// 确保在构造失败时清理已启动的 Playwright 驱动进程和浏览器上下文
 	defer func() {
-		if err != nil {
+		if retErr != nil {
+			if browserContext != nil {
+				_ = browserContext.Close()
+			}
 			_ = pw.Stop()
 		}
 	}()
 
 	if extPwOpt.UserDataDir == "" {
-		var userHomeDir string
-		userHomeDir, err = os.UserHomeDir()
+		userHomeDir, err := os.UserHomeDir()
 		if err != nil {
 			dglogger.Errorf(ctx, "could not get work directory: %v", err)
 			return nil, err
@@ -52,9 +58,10 @@ func NewDebugExtBrowserContext(ctx *dgctx.DgContext, extPwOpt *ExtPlaywrightOpti
 	}
 
 	launchArgs := extPwOpt.GetLaunchArgs()
-	launchArgs = append(launchArgs, "--remoteDebuggingPort", strconv.Itoa(remoteDebuggingPort))
+	// Chromium 的正确参数是 --remote-debugging-port（连字符形式）。
+	// 原写法 --remoteDebuggingPort 会被忽略，导致调试端口根本不监听、连接必然失败。
+	launchArgs = append(launchArgs, "--remote-debugging-port", strconv.Itoa(remoteDebuggingPort))
 
-	var browserContext playwright.BrowserContext
 	browserContext, err = pw.Chromium.LaunchPersistentContext(extPwOpt.UserDataDir,
 		playwright.BrowserTypeLaunchPersistentContextOptions{
 			Args:              launchArgs,
@@ -68,16 +75,7 @@ func NewDebugExtBrowserContext(ctx *dgctx.DgContext, extPwOpt *ExtPlaywrightOpti
 		return nil, err
 	}
 
-	defer func() {
-		if err != nil {
-			_ = browserContext.Close()
-		}
-	}()
-
-	var extBC *ExtBrowserContext
-	extBC, err = buildExtBrowserContext(ctx, pw, pw.Chromium, nil, browserContext)
-
-	return extBC, err
+	return buildExtBrowserContext(ctx, pw, pw.Chromium, nil, browserContext)
 }
 
 func ConnectDebugExtBrowserContext(ctx *dgctx.DgContext, extPwOpt *ExtPlaywrightOption) (*ExtBrowserContext, error) {
@@ -85,59 +83,46 @@ func ConnectDebugExtBrowserContext(ctx *dgctx.DgContext, extPwOpt *ExtPlaywright
 	if err != nil {
 		return nil, err
 	}
-	defer func() {
-		if err != nil {
-			_ = pw.Stop()
-		}
-	}()
 
-	var browser playwright.Browser
-	browser, err = connectOverCDP(pw, extPwOpt)
+	browser, err := connectOverCDP(pw, extPwOpt)
 	if err != nil {
 		dglogger.Errorf(ctx, "could not connect over CDP: %v", err)
+		// 确保在连接失败时清理资源
+		_ = pw.Stop()
 		return nil, err
 	}
 
 	// 添加检查确保浏览器连接有效
 	if browser == nil {
 		dglogger.Error(ctx, "browser connection is nil")
-		err = fmt.Errorf("failed to establish browser connection")
-		return nil, err
+		_ = pw.Stop()
+		return nil, errors.New("failed to establish browser connection")
 	}
-
-	defer func() {
-		if err != nil {
-			_ = browser.Close()
-		}
-	}()
 
 	// 检查浏览器是否已经关闭
-	if browser.IsConnected() == false {
+	if !browser.IsConnected() {
 		dglogger.Error(ctx, "browser is not connected")
-		err = fmt.Errorf("browser is not connected")
-		return nil, err
+		_ = browser.Close()
+		_ = pw.Stop()
+		return nil, errors.New("browser is not connected")
 	}
 
-	var extBC *ExtBrowserContext
-	extBC, err = buildExtBrowserContext(ctx, pw, pw.Chromium, browser, nil)
+	extBrowserContext, err := buildExtBrowserContext(ctx, pw, pw.Chromium, browser, nil)
 	if err != nil {
 		dglogger.Errorf(ctx, "could not build ext browser context: %v", err)
+		_ = browser.Close()
+		_ = pw.Stop()
 		return nil, err
 	}
 
-	return extBC, nil
+	return extBrowserContext, nil
 }
 
-func NewExtBrowserContext(ctx *dgctx.DgContext, extPwOpt *ExtPlaywrightOption) (*ExtBrowserContext, error) {
+func NewExtBrowserContext(ctx *dgctx.DgContext, extPwOpt *ExtPlaywrightOption) (retBC *ExtBrowserContext, retErr error) {
 	pw, err := newPlaywright(ctx, extPwOpt)
 	if err != nil {
 		return nil, err
 	}
-	defer func() {
-		if err != nil {
-			_ = pw.Stop()
-		}
-	}()
 
 	var executablePath *string
 	if extPwOpt.BrowserPath != "" {
@@ -151,6 +136,19 @@ func NewExtBrowserContext(ctx *dgctx.DgContext, extPwOpt *ExtPlaywrightOption) (
 	browserType := extPwOpt.getBrowserType(pw)
 	var browserContext playwright.BrowserContext
 	var browser playwright.Browser
+
+	// 确保在构造失败时清理已启动的浏览器上下文、浏览器和 Playwright 驱动进程
+	defer func() {
+		if retErr != nil {
+			if browserContext != nil {
+				_ = browserContext.Close()
+			}
+			if browser != nil {
+				_ = browser.Close()
+			}
+			_ = pw.Stop()
+		}
+	}()
 
 	if extPwOpt.UserDataDir != "" {
 		browserContext, err = browserType.LaunchPersistentContext(extPwOpt.UserDataDir,
@@ -166,12 +164,6 @@ func NewExtBrowserContext(ctx *dgctx.DgContext, extPwOpt *ExtPlaywrightOption) (
 			dglogger.Errorf(ctx, "could not create browser context: %v", err)
 			return nil, err
 		}
-
-		defer func() {
-			if err != nil {
-				_ = browserContext.Close()
-			}
-		}()
 	} else {
 		browser, err = browserType.Launch(playwright.BrowserTypeLaunchOptions{
 			Args:              extPwOpt.GetLaunchArgs(),
@@ -184,25 +176,16 @@ func NewExtBrowserContext(ctx *dgctx.DgContext, extPwOpt *ExtPlaywrightOption) (
 			dglogger.Errorf(ctx, "could not launch browser: %v", err)
 			return nil, err
 		}
-
-		defer func() {
-			if err != nil {
-				_ = browser.Close()
-			}
-		}()
 	}
 
-	var extBC *ExtBrowserContext
-	extBC, err = buildExtBrowserContext(ctx, pw, browserType, browser, browserContext)
-
-	return extBC, err
+	return buildExtBrowserContext(ctx, pw, browserType, browser, browserContext)
 }
 
 func buildExtBrowserContext(ctx *dgctx.DgContext, pw *playwright.Playwright, browserType playwright.BrowserType,
 	browser playwright.Browser, browserContext playwright.BrowserContext) (*ExtBrowserContext, error) {
 
 	if pw == nil {
-		return nil, fmt.Errorf("playwright instance is nil")
+		return nil, errors.New("playwright instance is nil")
 	}
 
 	if browserType == nil {
@@ -221,7 +204,7 @@ func buildExtBrowserContext(ctx *dgctx.DgContext, pw *playwright.Playwright, bro
 
 		// 检查浏览器连接状态
 		if !browser.IsConnected() {
-			return nil, fmt.Errorf("browser is not connected")
+			return nil, errors.New("browser is not connected")
 		}
 
 		browserContexts := browser.Contexts()
@@ -239,7 +222,7 @@ func buildExtBrowserContext(ctx *dgctx.DgContext, pw *playwright.Playwright, bro
 
 	// 检查 browserContext 是否有效
 	if browserContext == nil {
-		return nil, fmt.Errorf("browser context is nil")
+		return nil, errors.New("browser context is nil")
 	}
 
 	extBC := &ExtBrowserContext{

@@ -41,10 +41,12 @@ func WithMouseSpeed(speed float64) HumanLikeMouseOption {
 // HumanLikeMoveToSelector moves the mouse to the element specified by selector
 // with a natural human-like trajectory (Bezier curve + easing + micro-jitter).
 // It does NOT click — use HumanLikeClick if a click is also needed.
-func (l *ExtLocator) HumanLikeMoveToSelector(ctx *dgctx.DgContext, options ...HumanLikeMouseOption) error {
+func (l *ExtLocator) HumanLikeMoveToSelector(ctx *dgctx.DgContext, options ...HumanLikeMouseOption) (retErr error) {
 	defer func() {
-		if err := recover(); err != nil {
-			dglogger.Errorf(ctx, "HumanLikeMoveToSelector[%v] panic: %v", l.selector, err)
+		if r := recover(); r != nil {
+			dglogger.Errorf(ctx, "HumanLikeMoveToSelector[%v] panic: %v", l.selector, r)
+			// 命名返回：recover 后必须设置错误，否则调用方拿到 nil 误以为成功。
+			retErr = fmt.Errorf("panic recovered: %v", r)
 		}
 	}()
 
@@ -99,10 +101,12 @@ func (l *ExtLocator) HumanLikeMoveToSelector(ctx *dgctx.DgContext, options ...Hu
 
 // HumanLikeClick moves the mouse naturally to the element first, then clicks.
 // This is a drop-in replacement for a "stealth" click that bypasses bot detection.
-func (l *ExtLocator) HumanLikeClick(ctx *dgctx.DgContext, options ...HumanLikeMouseOption) error {
+func (l *ExtLocator) HumanLikeClick(ctx *dgctx.DgContext, options ...HumanLikeMouseOption) (retErr error) {
 	defer func() {
-		if err := recover(); err != nil {
-			dglogger.Errorf(ctx, "HumanLikeClick[%v] panic: %v", l.selector, err)
+		if r := recover(); r != nil {
+			dglogger.Errorf(ctx, "HumanLikeClick[%v] panic: %v", l.selector, r)
+			// 命名返回：recover 后必须设置错误，否则调用方拿到 nil 误以为成功。
+			retErr = fmt.Errorf("panic recovered: %v", r)
 		}
 	}()
 
@@ -147,7 +151,7 @@ func (l *ExtLocator) getMouseStartPosition() (float64, float64, error) {
 		return 0, 0, err
 	}
 
-	resultMap, ok := result.(map[string]interface{})
+	resultMap, ok := result.(map[string]any)
 	if !ok {
 		return 0, 0, fmt.Errorf("unexpected mouse position result type: %T", result)
 	}
